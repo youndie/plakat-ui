@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.insert
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,10 +31,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.v2.runComposeUiTest
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TransformedText
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -62,7 +61,7 @@ class PlakatTextFieldCaretTest {
     private fun ComposeUiTest.field(
         start: String,
         wide: Int = 200,
-        transformation: VisualTransformation = VisualTransformation.None,
+        transformation: OutputTransformation? = null,
     ) {
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f)) {
@@ -73,7 +72,7 @@ class PlakatTextFieldCaretTest {
                             text,
                             { text = it },
                             Modifier.width(wide.dp).testTag("f"),
-                            visualTransformation = transformation,
+                            outputTransformation = transformation,
                         )
                         Box(Modifier.size(100.dp))
                     }
@@ -159,8 +158,8 @@ class PlakatTextFieldCaretTest {
             setContent {
                 val layout = rememberTextMeasurer().measure("HHHH")
                 left =
-                    caretLeft(layout, OffsetMapping.Identity, 2, 2f, 3f) to
-                    caretLeft(layout, OffsetMapping.Identity, 4, 2f, 3f)
+                    caretLeft(layout, 2, 2f, 3f) to
+                    caretLeft(layout, 4, 2f, 3f)
                 place = layout.getCursorRect(2).left
                 end = layout.getCursorRect(4).left
             }
@@ -170,17 +169,36 @@ class PlakatTextFieldCaretTest {
             assertEquals(end + 2f, last)
         }
 
-    private object DashedPairs : VisualTransformation {
-        override fun filter(text: AnnotatedString): TransformedText {
-            val out = text.text.chunked(2).joinToString("-")
-            return TransformedText(
-                AnnotatedString(out),
-                object : OffsetMapping {
-                    override fun originalToTransformed(offset: Int) = if (offset == 0) 0 else offset + (offset - 1) / 2
+    @Test
+    fun `a mask maps the caret past what it inserts before it and before what it inserts at it`() {
+        val changes = shownChanges("123456", DashedPairs)
+        // 12-34-56: the dashes go in at 2 and 4.
+        assertEquals(listOf(0, 1, 2, 4, 5, 8), listOf(0, 1, 2, 3, 4, 6).map { shownOffset(changes, it) })
+        assertEquals(
+            1,
+            shownOffset(shownChanges("abcd", Replace), 2),
+            "inside a replaced run the caret takes its start",
+        )
+        assertEquals(6, shownOffset(shownChanges("abcd", Replace), 3), "after a replaced run it follows it")
+        assertEquals(listOf(0, 3), listOf(0, 3).map { shownOffset(shownChanges("abc", null), it) })
+    }
 
-                    override fun transformedToOriginal(offset: Int) = offset - (offset + 1) / 3
-                },
-            )
+    /** 12-34-56: a dash after every pair but the last. */
+    private object DashedPairs : OutputTransformation {
+        override fun TextFieldBuffer.transformOutput() {
+            var at = length - length % 2
+            if (at == length) at -= 2
+            while (at > 0) {
+                insert(at, "-")
+                at -= 2
+            }
+        }
+    }
+
+    /** a[bc]d → a[XXXXX]d: a replaced run longer than the original. */
+    private object Replace : OutputTransformation {
+        override fun TextFieldBuffer.transformOutput() {
+            replace(1, 3, "XXXXX")
         }
     }
 }

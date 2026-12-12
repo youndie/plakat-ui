@@ -16,6 +16,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -88,8 +89,9 @@ fun FrameBenchmark(
             (0 until rounds).flatMap { r -> armsOfRound(r).filter { only == null || it == only }.map { r to it } }
         }
     var at by remember { mutableIntStateOf(0) }
+    val done by rememberUpdatedState(onDone)
     if (at >= plan.size) {
-        LaunchedEffect(Unit) { onDone() }
+        LaunchedEffect(Unit) { done() }
         return
     }
     val (round, arm) = plan[at]
@@ -110,6 +112,7 @@ private fun Arm(
     var tick by remember { mutableLongStateOf(0L) }
     var generation by remember { mutableIntStateOf(0) }
     val clock = remember { Stamps() }
+    val end by rememberUpdatedState(onEnd)
     val every =
         when {
             arm.cards -> CASCADE_EVERY_FRAMES
@@ -133,7 +136,7 @@ private fun Arm(
                 tick = frames.toLong()
             }
         }
-        onEnd()
+        end()
     }
     PlakatTheme(print = PlakatPrintSwitches(texture = arm.print, registration = arm.print)) {
         Box(Modifier.fillMaxSize().plakatPaper().testTag(arm.id)) {

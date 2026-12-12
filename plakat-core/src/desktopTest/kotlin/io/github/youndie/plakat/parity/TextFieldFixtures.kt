@@ -4,10 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.youndie.plakat.components.PlakatTextFieldFrame
 import io.github.youndie.plakat.theme.PlakatStrings
@@ -36,8 +35,7 @@ private fun Cell(
 ) = PlakatTheme(colors = colors, reduceMotion = true, strings = PlakatStrings(error = "Ошибка")) {
     Box(Modifier.size(W.dp, height.dp).background(PlakatTheme.colors.paper)) {
         PlakatTextFieldFrame(
-            TextFieldValue(text, TextRange(text.length)),
-            {},
+            rememberTextFieldState(text),
             Modifier.width(W.dp),
             label = "почта",
             placeholder = placeholder,

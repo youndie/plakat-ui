@@ -17,11 +17,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActionScope
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.KeyboardActionHandler
+import androidx.compose.foundation.text.input.OutputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,11 +53,10 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.OffsetMapping
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.youndie.plakat.print.plakatHatch
@@ -72,21 +80,62 @@ private val CaretHeight = 24.dp
 private val CaretGap = 2.dp
 
 /**
- * Where the caret's bar starts, in the text's own coordinates: on [layout], the transformed text, at the place [mapping]
- * gives [end]. After the last letter it stands [gap] clear of it, as the Core page draws it. Between two letters, which
- * the page does not draw, it is centred on the insertion point, as the gap would put it on the next letter (D13).
+ * Where the caret's bar starts, in the text's own coordinates: on [layout], the shown text, at its offset [at]. After
+ * the last letter it stands [gap] clear of it, as the Core page draws it. Between two letters, which the page does not
+ * draw, it is centred on the insertion point, as the gap would put it on the next letter (D13).
  */
 internal fun caretLeft(
     layout: TextLayoutResult,
-    mapping: OffsetMapping,
-    end: Int,
+    at: Int,
     gap: Float,
     width: Float,
 ): Float {
     val length = layout.layoutInput.text.length
-    val at = mapping.originalToTransformed(end).coerceIn(0, length)
-    val left = layout.getCursorRect(at).left
-    return if (at == length) left + gap else (left - width / 2).coerceAtLeast(0f)
+    val shown = at.coerceIn(0, length)
+    val left = layout.getCursorRect(shown).left
+    return if (shown == length) left + gap else (left - width / 2).coerceAtLeast(0f)
+}
+
+/**
+ * The edits [transformation] makes to [text], as (original start, original end, shown start, shown end) per change in
+ * text order: what the field shows, read back so that the caret, which the field draws in no way this kit can style,
+ * can be drawn by the kit at the shown place. Empty without a transformation.
+ */
+internal fun shownChanges(
+    text: CharSequence,
+    transformation: OutputTransformation?,
+): List<IntArray> {
+    if (transformation == null) return emptyList()
+    val scratch = TextFieldState(text.toString())
+    var out: List<IntArray> = emptyList()
+    scratch.edit {
+        with(transformation) { transformOutput() }
+        out =
+            List(changes.changeCount) { i ->
+                val was = changes.getOriginalRange(i)
+                val now = changes.getRange(i)
+                intArrayOf(was.min, was.max, now.min, now.max)
+            }.sortedBy { it[0] }
+    }
+    return out
+}
+
+/**
+ * Where the original offset [offset] stands in the shown text that [changes] (from [shownChanges]) make. An offset at
+ * an insertion stands before what is inserted, and one inside a replaced run at its start, as the field puts its own
+ * cursor there.
+ */
+internal fun shownOffset(
+    changes: List<IntArray>,
+    offset: Int,
+): Int {
+    var delta = 0
+    for ((wasStart, wasEnd, nowStart, nowEnd) in changes) {
+        if (offset <= wasStart) return offset + delta
+        if (offset < wasEnd) return nowStart
+        delta = nowEnd - wasEnd
+    }
+    return offset + delta
 }
 
 /** The caret's blink, the spec row `caret`: on 500, off 300, period 800, no fade. */
@@ -110,6 +159,9 @@ private val MessageWordWeight = FontWeight.SemiBold
  * it from the left in 200 ms (`hatch`), and the message follows the word «ОШИБКА.» — colour is never
  * the only sign. Under reduced motion the bar and the hatch appear at once, nothing jolts and the caret
  * stands. The field takes the width it is given, as a CSS block does.
+ *
+ * [outputTransformation] changes what is shown and not [value] (a mask, a grouping); the caret stands where the shown
+ * text puts the insertion point. It replaces the `visualTransformation` the field took before Compose 1.13.
  */
 @Composable
 public fun PlakatTextField(
@@ -122,22 +174,28 @@ public fun PlakatTextField(
     enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
+    outputTransformation: OutputTransformation? = null,
     interactionSource: MutableInteractionSource? = null,
 ) {
-    // The String API over a TextFieldValue, as Material's: the caret needs the selection.
-    var state by remember { mutableStateOf(TextFieldValue(value)) }
-    val shown = state.copy(text = value)
-    SideEffect { if (shown.selection != state.selection || shown.composition != state.composition) state = shown }
-    var last by remember(value) { mutableStateOf(value) }
+    // The String API over a TextFieldState. The caret starts before the text, where the value-based field started it.
+    val state = remember { TextFieldState(value, TextRange.Zero) }
+    val report = rememberUpdatedState(onValueChange)
+    val input = remember { ReportEdits(report) }
+    // Read in composition on purpose: an edit the caller did not take changes the text and not the caller's value, and
+    // this read is what brings the field back here to be corrected. The caret stays where the edit left it, as it did
+    // when the value-based field took the caller's text over its own selection.
+    val shown = state.text.toString()
+    SideEffect {
+        if (shown != value) {
+            val selection = state.selection
+            state.edit {
+                replace(0, length, value)
+                this.selection = TextRange(selection.start.coerceIn(0, length), selection.end.coerceIn(0, length))
+            }
+        }
+    }
     PlakatTextFieldFrame(
-        shown,
-        { next ->
-            state = next
-            val changed = last != next.text
-            last = next.text
-            if (changed) onValueChange(next.text)
-        },
+        state,
         modifier,
         label,
         placeholder,
@@ -145,15 +203,57 @@ public fun PlakatTextField(
         enabled,
         keyboardOptions,
         keyboardActions,
-        visualTransformation,
+        outputTransformation,
         interactionSource,
+        inputTransformation = input,
     )
+}
+
+/** Hands every edit to the caller inside the edit, so the caller's state has it before anything recomposes. */
+private class ReportEdits(
+    private val onValueChange: State<(String) -> Unit>,
+) : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        val next = asCharSequence().toString()
+        if (next != originalText.toString()) onValueChange.value(next)
+    }
+}
+
+/**
+ * [KeyboardActions] behind the state-based field's handler: the action for [imeAction] runs, or the default one when
+ * there is none, as the value-based field ran it. A single-line field's unspecified action is Done.
+ */
+private class KeyboardActionsHandler(
+    private val actions: State<KeyboardActions>,
+    private val imeAction: ImeAction,
+) : KeyboardActionHandler {
+    override fun onKeyboardAction(performDefaultAction: () -> Unit) {
+        val all = actions.value
+        val action =
+            when (imeAction) {
+                ImeAction.Go -> all.onGo
+                ImeAction.Search -> all.onSearch
+                ImeAction.Send -> all.onSend
+                ImeAction.Previous -> all.onPrevious
+                ImeAction.Next -> all.onNext
+                ImeAction.None -> null
+                else -> all.onDone
+            }
+        if (action == null) {
+            performDefaultAction()
+            return
+        }
+        val scope =
+            object : KeyboardActionScope {
+                override fun defaultKeyboardAction(imeAction: ImeAction) = performDefaultAction()
+            }
+        scope.action()
+    }
 }
 
 @Composable
 internal fun PlakatTextFieldFrame(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
+    state: TextFieldState,
     modifier: Modifier,
     label: String?,
     placeholder: String?,
@@ -161,8 +261,9 @@ internal fun PlakatTextFieldFrame(
     enabled: Boolean,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None,
+    outputTransformation: OutputTransformation? = null,
     interactionSource: MutableInteractionSource? = null,
+    inputTransformation: InputTransformation? = null,
     forceFocused: Boolean = false,
 ) {
     val source = interactionSource ?: remember { MutableInteractionSource() }
@@ -219,7 +320,9 @@ internal fun PlakatTextFieldFrame(
 
     // The caret blinks while focused, starting on again whenever the text or the caret moves.
     var caretOn by remember { mutableStateOf(true) }
-    LaunchedEffect(focused, value.text, value.selection, reduce) {
+    val text = state.text
+    val selection = state.selection
+    LaunchedEffect(focused, text.toString(), selection, reduce) {
         caretOn = true
         if (!focused || reduce) return@LaunchedEffect
         while (true) {
@@ -230,15 +333,17 @@ internal fun PlakatTextFieldFrame(
         }
     }
 
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val mapping =
-        remember(value.annotatedString, visualTransformation) {
-            visualTransformation.filter(value.annotatedString).offsetMapping
-        }
+    // The field hands out its layout as a getter that reads snapshot state: read here, a new layout recomposes.
+    var layoutOf by remember { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
+    val layout = layoutOf?.invoke()
+    val changes = remember(text.toString(), outputTransformation) { shownChanges(text, outputTransformation) }
     val density = LocalDensity.current
     val gap = with(density) { CaretGap.toPx() }
     val caretWide = with(density) { CaretWidth.toPx() }
-    val caretAt = layout?.let { caretLeft(it, mapping, value.selection.end, gap, caretWide) }
+    val caretAt = layout?.let { caretLeft(it, shownOffset(changes, selection.end), gap, caretWide) }
+    val actions = rememberUpdatedState(keyboardActions)
+    val imeAction = keyboardOptions.imeAction
+    val actionHandler = remember(imeAction) { KeyboardActionsHandler(actions, imeAction) }
 
     // The field scrolls itself, not the toolkit, whose offset nothing outside it can read and the caret must follow.
     val scroll = rememberScrollState()
@@ -282,8 +387,7 @@ internal fun PlakatTextFieldFrame(
         ) {
             Box(Modifier.fillMaxSize().horizontalScroll(scroll, overscrollEffect = null)) {
                 BasicTextField(
-                    value,
-                    onValueChange,
+                    state,
                     // The whole field takes the finger, not only the line of text in its middle (B-36).
                     Modifier
                         .fillMaxHeight()
@@ -302,23 +406,29 @@ internal fun PlakatTextFieldFrame(
                             }
                         },
                     enabled = enabled,
+                    inputTransformation = inputTransformation,
                     textStyle = fieldStyle,
                     keyboardOptions = keyboardOptions,
-                    keyboardActions = keyboardActions,
-                    singleLine = true,
-                    visualTransformation = visualTransformation,
-                    onTextLayout = { layout = it },
+                    onKeyboardAction = actionHandler,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    onTextLayout = { getResult -> layoutOf = getResult },
                     interactionSource = source,
                     cursorBrush = SolidColor(Color.Transparent),
-                    decorationBox = { inner ->
-                        // Room at the end for the caret after the last letter, inside what takes the finger.
-                        Box(Modifier.fillMaxHeight().padding(end = CaretGap + CaretWidth), Alignment.CenterStart) {
-                            if (value.text.isEmpty() && placeholder != null) {
-                                BasicText(placeholder, style = fieldStyle.copy(color = colors.inkMuted), maxLines = 1)
+                    outputTransformation = outputTransformation,
+                    decorator =
+                        TextFieldDecorator { inner ->
+                            // Room at the end for the caret after the last letter, inside what takes the finger.
+                            Box(Modifier.fillMaxHeight().padding(end = CaretGap + CaretWidth), Alignment.CenterStart) {
+                                if (text.isEmpty() && placeholder != null) {
+                                    BasicText(
+                                        placeholder,
+                                        style = fieldStyle.copy(color = colors.inkMuted),
+                                        maxLines = 1,
+                                    )
+                                }
+                                inner()
                             }
-                            inner()
-                        }
-                    },
+                        },
                 )
             }
         }
