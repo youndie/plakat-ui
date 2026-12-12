@@ -65,11 +65,13 @@ class PlakatLongContentTest {
     ) = runComposeUiTest {
         on { draw(word, Modifier) }
         val results = mutableListOf<TextLayoutResult>()
-        onNodeWithText(word)
-            .fetchSemanticsNode()
-            .config[SemanticsActions.GetTextLayoutResult]
-            .action
-            ?.invoke(results)
+        val measured =
+            onNodeWithText(word)
+                .fetchSemanticsNode()
+                .config[SemanticsActions.GetTextLayoutResult]
+                .action
+                ?.invoke(results)
+        assertTrue(measured == true, "$word has no text layout")
         val layout = results.single()
         assertEquals(TextOverflow.Ellipsis, layout.layoutInput.overflow, "$word is cut with no sign")
         assertEquals(1, layout.lineCount)

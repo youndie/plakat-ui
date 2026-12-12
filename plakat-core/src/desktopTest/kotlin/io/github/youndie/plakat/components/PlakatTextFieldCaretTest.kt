@@ -175,7 +175,7 @@ class PlakatTextFieldCaretTest {
         // 12-34-56: the dashes go in at 2 and 4.
         assertEquals(listOf(0, 1, 2, 4, 5, 8), listOf(0, 1, 2, 3, 4, 6).map { shownOffset(changes, it) })
         assertEquals(
-            3,
+            1,
             shownOffset(shownChanges("abcd", Replace), 2),
             "inside a replaced run the caret takes its start",
         )

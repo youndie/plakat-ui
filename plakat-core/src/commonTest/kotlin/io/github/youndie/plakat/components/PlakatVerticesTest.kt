@@ -23,6 +23,10 @@ class PlakatVerticesTest {
     private val red = Color.Red.toArgb()
     private val blue = Color.Blue.toArgb()
 
+    init {
+        registerComposeGraphics()
+    }
+
     private fun source(): ImageBitmap {
         val image = ImageBitmap(40, 20)
         val canvas = Canvas(image)

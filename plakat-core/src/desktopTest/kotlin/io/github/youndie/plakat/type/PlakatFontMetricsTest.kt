@@ -52,8 +52,8 @@ class PlakatFontMetricsTest {
 
     @Test
     fun `the Golos instances are static and weigh 400 and 600`() {
-        assertEquals(400, BundledFonts.golosRegular.fontStyle.weight)
-        assertEquals(600, BundledFonts.golosSemiBold.fontStyle.weight)
+        assertEquals(400, BundledFonts.golosRegular.fontStyle.weight.value)
+        assertEquals(600, BundledFonts.golosSemiBold.fontStyle.weight.value)
         // A static instance draws its weight with no axis setting, which is the point on Android 24.
         // Golos keeps one advance across weights, so the weight shows in the ink, not the width.
         val regular = ink(BundledFonts.golosRegular)

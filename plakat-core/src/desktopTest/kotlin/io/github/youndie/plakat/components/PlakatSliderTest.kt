@@ -461,7 +461,7 @@ class PlakatSliderTest {
                     ProgressBarRangeInfo(20f, 14f..26f, 5),
                 ),
             )
-            onNodeWithTag("s").performSemanticsAction(SemanticsActions.SetProgress) { it(23.3f) }
+            onNodeWithTag("s").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(23.3f)) }
             waitForIdle()
             assertEquals(24f, v, 1e-3f, "the nearest stop")
             assertEquals(1, finished)
