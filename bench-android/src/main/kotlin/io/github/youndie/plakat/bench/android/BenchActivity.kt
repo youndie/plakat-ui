@@ -24,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -262,6 +263,7 @@ private fun LayerArm(
 ) {
     var tick by remember { mutableLongStateOf(0L) }
     val stamp = remember { LongArray(2) }
+    val end by rememberUpdatedState(onEnd)
     LaunchedEffect(Unit) {
         val begun = System.nanoTime()
         var frames = 0
@@ -274,7 +276,7 @@ private fun LayerArm(
                 tick = frames.toLong()
             }
         }
-        onEnd()
+        end()
     }
     PlakatTheme {
         Box(Modifier.fillMaxSize().plakatPaper()) {
@@ -322,6 +324,7 @@ private fun FirstFrames(
     var generation by remember { mutableIntStateOf(0) }
     var tick by remember { mutableLongStateOf(0L) }
     val stamp = remember { LongArray(2) }
+    val end by rememberUpdatedState(onEnd)
     LaunchedEffect(Unit) {
         var frames = 0
         while (generation <= WARM + COUNTED) {
@@ -336,7 +339,7 @@ private fun FirstFrames(
                 tick = frames.toLong()
             }
         }
-        onEnd()
+        end()
     }
     PlakatTheme {
         Box(Modifier.fillMaxSize().plakatPaper()) {
