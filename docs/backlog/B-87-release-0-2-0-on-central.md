@@ -1,7 +1,7 @@
 ---
 id: B-87
 title: "Release plakat-core 0.2.0 on Maven Central"
-status: wip
+status: done
 priority: P2
 size: XS
 stage: stage-4-product
@@ -31,3 +31,15 @@ Every call to it is binary-incompatible with 0.1.0, so the next release is 0.2.0
 
 - AC: every coordinate answers on `repo1.maven.org`; a consumer with only `mavenCentral()` and `google()` resolves
   `io.github.youndie:plakat-core:0.2.0` and builds the README's snippet; the head is 0.2.1.
+
+## Released (2026-12-17)
+
+The owner said yes on 2026-12-17 and pressed Publish on the portal.
+
+- **Tag** `v0.2.0` on `dcc39c6`, the merge of #45, whose `check`, `publish` and `pages` runs were green.
+- **Upload**: [sborka's `central.yaml` run](https://github.com/youndie/sborka/actions/runs/50122076105) on `macos-15`,
+  `gate=false`; the run said the sources are identical to the tag. Its first attempt never got a runner and was rerun.
+- **What was read before Publish**: the snapshot `0.2.0.33` built from the same commit — proba's consumer job on it with
+  no defect, and a scratch desktop consumer on Java 21 that compiled the README's snippet and the changelog's
+  `OutputTransformation` example and loaded the classes.
+- **After**: every coordinate answers on `repo1.maven.org`; the README installs 0.2.0; the head is 0.2.1.
