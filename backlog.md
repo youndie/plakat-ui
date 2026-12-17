@@ -55,10 +55,11 @@ through pull requests and merges its own on green (`CLAUDE.md`, «Workflow»).
 
 <!-- BEGIN INDEX -->
 
-## Open (1)
+## Open (2)
 
 | Task | | Priority | Size | Blocked by |
 |---|---|---|---|---|
+| [B-87](docs/backlog/B-87-release-0-2-0-on-central.md) `[~]` | Release plakat-core 0.2.0 on Maven Central | P2 | XS | - |
 | [B-84](docs/backlog/B-84-progress-on-concrete.md) `[ ]` | A linear progress on concrete loses the end of its track | P3 | S | - |
 
 ## Closed (85)

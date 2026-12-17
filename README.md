@@ -35,7 +35,7 @@ dependencies {
 
 Releases are on Maven Central. Every build of `main` also publishes a version to
 `https://reposilite.kotlin.website/snapshots`: `<head>.<build>`, where the head is the next release —
-`0.1.1.<build>` now. The latest is the last `<version>` in
+`0.2.0.<build>` now. The latest is the last `<version>` in
 [maven-metadata.xml](https://reposilite.kotlin.website/snapshots/io/github/youndie/plakat-core/maven-metadata.xml).
 A snapshot `0.1.0.<build>` sorts above the release `0.1.0`, so a build pinned to one is not offered the
 release by a dependency bot: move it by hand.
