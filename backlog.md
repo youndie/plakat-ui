@@ -55,11 +55,12 @@ through pull requests and merges its own on green (`CLAUDE.md`, «Workflow»).
 
 <!-- BEGIN INDEX -->
 
-## Open (1)
+## Open (2)
 
 | Task | | Priority | Size | Blocked by |
 |---|---|---|---|---|
 | [B-84](docs/backlog/B-84-progress-on-concrete.md) `[ ]` | A linear progress on concrete loses the end of its track | P3 | S | - |
+| [B-88](docs/backlog/B-88-mutation-survivors.md) `[ ]` | What kaputt's mutants say about four recent fixes | P3 | S | - |
 
 ## Closed (86)
 
