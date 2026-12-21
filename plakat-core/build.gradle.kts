@@ -9,6 +9,9 @@ plugins {
     alias(libs.plugins.viddik)
     id("io.github.youndie.sborka.kmp")
     id("io.github.youndie.sborka.lint")
+    // Mutation testing (kaputt, through sborka): nothing is instrumented until `mutationTest` is named;
+    // then the lines changed since origin/main are.
+    id("io.github.youndie.sborka.mutation")
     // Every push to `main` publishes `<version>.<run>` to the Reposilite (B-37).
     id("io.github.youndie.sborka.publish")
 }
